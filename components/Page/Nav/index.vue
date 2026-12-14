@@ -90,6 +90,14 @@ const navTriggerTop = ref<number>(0)
 
 useResize(() => updateNavState())
 
+// Expose nav height for id scroll (used by H2 component)
+useResizeObserver(navEl, () => {
+  document.documentElement.style.setProperty(
+    '--nav-height',
+    `${navEl.value?.offsetHeight ?? 0}px`,
+  )
+})
+
 function handleScroll(): void {
   const isViewportOverNavTrigger = scrollY.value <= navTriggerTop.value
   isSticky.value = isViewportOverNavTrigger ? false : true

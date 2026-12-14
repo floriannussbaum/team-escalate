@@ -66,3 +66,9 @@ onMounted(() => {
   }
 })
 </script>
+
+<style scoped>
+h2 {
+  scroll-margin-top: calc(var(--nav-height, 0px) + 1rem);
+}
+</style>
