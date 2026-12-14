@@ -317,7 +317,7 @@ import { MapPinIcon, ExclamationCircleIcon } from '@heroicons/vue/24/outline'
 
 const route = useRoute()
 const { training, subMenuItems } = useAppConfig()
-const resetFooterState = inject('resetFooterState', (FooterOut?: boolean) => {})
+const scrollFooterOut = inject('scrollFooterOut', () => {})
 
 const wrapper = ref<HTMLElement | null>(null)
 const wrapper2 = ref<HTMLElement | null>(null)
@@ -343,8 +343,6 @@ function updateHeight(): void {
   if (active2) height2.value = active2.offsetHeight + 'px'
   if (active3) height3.value = active3.offsetHeight + 'px'
 
-  resetFooterState(true)
-
   // Heights check and adjust if not
   setTimeout(() => {
     const activeCheck = wrapper.value?.children[position.value] as HTMLElement
@@ -352,7 +350,10 @@ function updateHeight(): void {
   }, 500)
 }
 
-watch(position, () => updateHeight())
+watch(position, () => {
+  updateHeight()
+  scrollFooterOut()
+})
 
 onMounted(() => {
   setTimeout(() => updateHeight(), 500) // Fix heights issue with Delay to ensure DOM is up to date

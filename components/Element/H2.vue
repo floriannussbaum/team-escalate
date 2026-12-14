@@ -14,9 +14,8 @@
 import { onMounted, inject } from 'vue'
 
 const route = useRoute()
-const { y: scrollY } = useWindowScroll()
 const win = useWindowSafe()
-const isFooterObserv = inject<Ref<boolean>>('isFooterObserv', ref(false))
+const isFooterVisible = inject<Ref<boolean>>('isFooterVisible', ref(false))
 
 const isScroll = ref<boolean>(false)
 
@@ -49,11 +48,11 @@ function scrollToHash(hash: string, wait?: boolean): void {
 
 // Watch for starting footer and stop scrollToHash
 watch(
-  () => isFooterObserv.value,
+  () => isFooterVisible.value,
   (value) => {
     if (value && isScroll.value) {
       isScroll.value = false
-      win.scrollTo(0, scrollY.value - 25)
+      win.scrollTo(0, win.scrollY - 25)
     }
   },
 )

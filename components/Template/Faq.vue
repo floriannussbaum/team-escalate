@@ -33,10 +33,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, inject } from 'vue'
+import { ref, nextTick } from 'vue'
 import { XMarkIcon } from '@heroicons/vue/24/solid'
-
-const resetFooterState = inject('resetFooterState', () => {})
 
 interface FaqItem {
   question: string
@@ -53,8 +51,6 @@ const detailsEls = ref<HTMLDetailsElement[]>([])
 const contentEls = ref<HTMLElement[]>([])
 
 function toggle(i: number) {
-  setTimeout(() => resetFooterState(), 350) // Footer reset after transition
-
   if (activeIndex.value === i) {
     close(i)
     activeIndex.value = null

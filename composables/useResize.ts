@@ -6,9 +6,9 @@ export function useResize(callback: () => void, delay = 200, threshold = 100) {
   let timeout: ReturnType<typeof setTimeout> | null = null
   let lastWidth = 0
   let lastHeight = 0
+  const { height: viewportHeight, width: viewportWidth } = useWindowSize()
 
   const getViewport = () => {
-    const { height: viewportHeight, width: viewportWidth } = useWindowSize()
     const visualViewport = win.visualViewport
 
     return {

@@ -49,128 +49,95 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, provide } from 'vue'
-import { useObserver } from '~/composables/useObserver'
+import { ref, computed, nextTick, onMounted, onUnmounted, provide } from 'vue'
 import { useResize } from '~/composables/useResize'
 
 const router = useRouter()
-const { y: scrollY } = useWindowScroll()
 const { height: viewportHeight } = useWindowSize()
 const win = useWindowSafe()
 
 let removeAfterEach: (() => void) | null = null
-const hasInitialized = ref<boolean>(false)
+let scrollOutTimer: ReturnType<typeof setTimeout> | undefined
+const isScrollOutPending = ref<boolean>(false)
 
 const mainEl = ref<HTMLElement | null>(null)
 const footerEl = ref<HTMLElement | null>(null)
 const footerTrigger = ref<HTMLElement | null>(null)
 const isMainSticky = ref<boolean>(false)
 const isFooterInViewport = ref<boolean>(false)
-const isObserv = ref<boolean>(false)
 const mainHeight = ref<number>(0)
 const footerHeight = ref<number>(0)
-const footerTriggerDistance = ref<number>(0)
 const progress = ref<number>(0)
+const isFooterVisible = computed<boolean>(() => progress.value > 0)
 
-useObserver(footerTrigger, ([entry]) => {
-  isObserv.value = entry?.isIntersecting ?? false
-})
-
-useResize(() => resetFooterState())
-
-function resetFooterState(FooterOut?: boolean): void {
-  isFooterInViewport.value = false
-  isMainSticky.value = false
-  progress.value = 0
-  mainHeight.value = 0
-  nextTick(() => initFooterPositioning(FooterOut))
-}
+useResizeObserver([mainEl, footerEl], () => measure())
+useResize(() => measure())
 
 function getViewportHeight(): number {
   // Fix mobile flicker bug when footer is back to exit viewport
   return win.visualViewport?.height || viewportHeight.value
 }
 
-function handleScroll(): void {
-  if (!footerTrigger.value || !isObserv.value) return
-  const rect = footerTrigger.value.getBoundingClientRect()
-  const distance = getViewportHeight() - rect.top
-  progress.value = Math.min(Math.max(distance / footerHeight.value, 0), 1)
-  // Fixed when footer is entering viewport
-  if (progress.value > 0 && !isMainSticky.value) {
-    isMainSticky.value = true
-  }
-  // Unfixed when footer leaves viewport
-  if (progress.value <= 0 && isMainSticky.value) {
-    isMainSticky.value = false
-  }
+function updateFooter(): void {
+  if (!footerTrigger.value || !footerHeight.value) return
+  const viewport = getViewportHeight()
+  const { top } = footerTrigger.value.getBoundingClientRect()
+  progress.value = Math.min(
+    Math.max((viewport - top) / footerHeight.value, 0),
+    1,
+  )
+  isMainSticky.value = progress.value > 0
+  isFooterInViewport.value = top + win.scrollY < viewport
+  if (!isMainSticky.value) isScrollOutPending.value = false
 }
 
-async function initFooterPositioning(
-  FooterOut?: boolean,
-  _scrollFooterOut?: boolean,
-): Promise<void> {
-  if (!footerTrigger.value || !footerEl.value || !mainEl.value) return
-  const viewportHeight = getViewportHeight()
-  footerTriggerDistance.value = footerTrigger.value.offsetTop
-  mainHeight.value = mainEl.value.offsetHeight
+async function measure(): Promise<void> {
+  if (!mainEl.value || !footerEl.value) return
+  const height = mainEl.value.offsetHeight
+  mainHeight.value =
+    isScrollOutPending.value && isMainSticky.value
+      ? Math.max(height, mainHeight.value)
+      : height // Fix bug nav slide on mobile Firefox
   footerHeight.value = footerEl.value.offsetHeight
-  isFooterInViewport.value = footerTriggerDistance.value < viewportHeight
+  await nextTick() // Spacer and trigger have the new heights
+  updateFooter()
+  if (isScrollOutPending.value) scheduleScrollOut()
+}
 
-  if (viewportHeight + scrollY.value >= footerTriggerDistance.value) {
-    isObserv.value = true
-    await handleScroll()
+function scrollFooterOut(): void {
+  if (!isFooterVisible.value) return
+  isScrollOutPending.value = true
+  scheduleScrollOut()
+}
 
-    if (_scrollFooterOut) {
-      setTimeout(() => {
-        const footerTriggerRect = footerTrigger.value?.getBoundingClientRect()
-        const elementTop = (footerTriggerRect?.top || 0) + scrollY.value
-        const viewportHeight = window.innerHeight
-        const targetScrollPos = elementTop - viewportHeight
-
-        win.scrollTo({
-          top: targetScrollPos,
-          behavior: 'smooth',
-        })
-      }, 500)
-      return
-    }
-  }
-
-  // footerTriggerDistance check and adjust if not
-  setTimeout(() => {
-    const footerTriggerDistanceCheck = footerTrigger.value as HTMLElement
-    const mainHeightCheck = mainEl.value as HTMLElement
-    if (
-      footerTriggerDistance.value !== footerTriggerDistanceCheck?.offsetTop ||
-      mainHeight.value !== mainHeightCheck?.offsetHeight
-    ) {
-      initFooterPositioning(undefined, FooterOut)
-    }
-  }, 500)
+function scheduleScrollOut(): void {
+  clearTimeout(scrollOutTimer)
+  scrollOutTimer = setTimeout(async () => {
+    isScrollOutPending.value = false
+    await measure() // Apply the final main height at once
+    if (!footerTrigger.value || !isFooterVisible.value) return
+    const { top } = footerTrigger.value.getBoundingClientRect()
+    win.scrollTo({
+      top: Math.ceil(win.scrollY + top - getViewportHeight()),
+      behavior: 'smooth',
+    })
+  }, 150)
 }
 
 onMounted(() => {
   removeAfterEach = router.afterEach((to, from) => {
-    hasInitialized.value = true
-    if (to.path !== from.path) {
-      win.scrollTo({ top: 0 }) // Fix MainSticky stuck due to previous scroll position
-      setTimeout(() => resetFooterState(), 500) // Fix footerHeight issue with Delay to ensure DOM is up to date
-    }
+    if (to.path !== from.path) win.scrollTo({ top: 0 }) // Start new page on top
   })
-
-  if (!hasInitialized.value) {
-    hasInitialized.value = true
-    setTimeout(() => initFooterPositioning(), 500) // Wait for DOM
-  }
-  win.addEventListener('scroll', handleScroll)
+  win.addEventListener('scroll', updateFooter, { passive: true })
+  measure()
 })
 
 onUnmounted(() => {
-  win.removeEventListener('scroll', handleScroll)
+  win.removeEventListener('scroll', updateFooter)
   if (removeAfterEach) removeAfterEach()
+  clearTimeout(scrollOutTimer)
 })
 
-provide('resetFooterState', resetFooterState)
-provide('isFooterObserv', isObserv)
+provide('scrollFooterOut', scrollFooterOut)
+provide('isFooterVisible', isFooterVisible)
 </script>
